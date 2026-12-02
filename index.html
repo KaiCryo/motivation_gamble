@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Проверить свою удачу?</title>
+<style>
+  :root { color-scheme: dark; --bg:#101116; --panel:#1b1d26; --muted:#9295a5; --accent:#f2c14e; }
+  * { box-sizing:border-box; }
+  body {
+    margin:0; min-height:100vh; display:grid; place-items:center; padding:28px 18px;
+    background:radial-gradient(ellipse at 50% 0%, #282536 0%, #15151d 48%, #0c0d11 100%);
+    color:#f5f3ee; font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;
+    transition:background .5s ease;
+  }
+  body.result-yes { background:radial-gradient(ellipse at center, #164b35 0%, #10271f 52%, #090e0c 100%); }
+  body.result-no { background:radial-gradient(ellipse at center, #57232a 0%, #2b151b 52%, #100c10 100%); }
+  .app { width:min(760px,100%); text-align:center; }
+  .eyebrow { color:var(--accent); text-transform:uppercase; letter-spacing:.22em; font-size:.72rem; font-weight:800; margin-bottom:18px; }
+  h1 { font-size:clamp(2rem,6vw,3.65rem); line-height:1.05; letter-spacing:-.055em; margin:0 auto 16px; max-width:720px; }
+  .sub { color:var(--muted); margin:0 auto 38px; font-size:1rem; }
+  .reels { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin:0 auto 25px; }
+  .reel {
+    min-height:154px; display:grid; place-items:center; padding:18px 8px;
+    border:1px solid #ffffff20; border-radius:20px;
+    background:linear-gradient(180deg,#252733,#171922);
+    box-shadow:0 14px 35px #0005,inset 0 1px #ffffff12;
+    font-size:clamp(1.65rem,5vw,2.7rem); font-weight:950; letter-spacing:.02em;
+    transition:border-color .25s, background .25s, transform .25s;
+    overflow:hidden;
+  }
+  .reel small { display:block; font-size:.66rem; color:#888c9d; letter-spacing:.18em; margin-bottom:10px; font-weight:700; }
+  .reel .symbol { display:block; }
+  .reel.yes { color:#8dffba; border-color:#5ce69a88; background:linear-gradient(180deg,#183c2b,#14251e); }
+  .reel.no { color:#ff9aa2; border-color:#ff6b7788; background:linear-gradient(180deg,#43232b,#29191f); }
+  .reel.spinning .symbol { filter:blur(1.5px); transform:scaleY(.92); }
+  .reel.stopped { animation:pop .35s ease-out; }
+  @keyframes pop { 0%{transform:scale(.96)} 65%{transform:scale(1.035)} 100%{transform:scale(1)} }
+  .verdict { min-height:72px; margin:0 0 22px; display:flex; flex-direction:column; justify-content:center; gap:5px; }
+  .verdict strong { font-size:clamp(1.5rem,4vw,2.1rem); letter-spacing:-.03em; }
+  .verdict span { color:#b7b8c2; font-size:.9rem; }
+  .verdict.yes strong { color:#8dffba; }
+  .verdict.no strong { color:#ff9aa2; }
+  button {
+    border:0; border-radius:999px; padding:19px 34px; min-width:min(100%,330px);
+    background:var(--accent); color:#17140b; font-size:1.05rem; font-weight:900;
+    letter-spacing:.01em; cursor:pointer; box-shadow:0 8px 28px #f2c14e35;
+    transition:transform .15s,filter .15s,opacity .15s;
+  }
+  button:hover { transform:translateY(-2px); filter:brightness(1.07); }
+  button:active { transform:translateY(1px) scale(.99); }
+  button:disabled { cursor:wait; opacity:.65; transform:none; }
+  .foot { color:#777b89; font-size:.78rem; margin-top:24px; }
+  .sound {
+    display:inline-flex; align-items:center; gap:8px; margin-top:18px; color:#a6a8b4;
+    font-size:.82rem; cursor:pointer; user-select:none;
+  }
+  .sound input { accent-color:var(--accent); }
+  @media(max-width:480px) {
+    .reels { gap:8px; }
+    .reel { min-height:125px; border-radius:15px; }
+    .sub { margin-bottom:28px; }
+  }
+</style>
+</head>
+<body>
+<main class="app">
+  <div class="eyebrow">Маленькая проверка судьбы</div>
+  <h1>Поднять свою жопу прямо сейчас и пойти делать дела?</h1>
+  <p class="sub">Три барабана. Один шанс. Никаких оправданий.</p>
+
+  <section class="reels" aria-label="Три барабана">
+    <div class="reel" id="reel0"><div><small>БАРАБАН 01</small><span class="symbol">—</span></div></div>
+    <div class="reel" id="reel1"><div><small>БАРАБАН 02</small><span class="symbol">—</span></div></div>
+    <div class="reel" id="reel2"><div><small>БАРАБАН 03</small><span class="symbol">—</span></div></div>
+  </section>
+
+  <div class="verdict" id="verdict" aria-live="polite">
+    <strong>Ожидаем вердикт судьбы</strong>
+    <span>Большинство решает всё.</span>
+  </div>
+
+  <button id="spinButton">Проверить свою удачу?</button>
+
+  <label class="sound"><input type="checkbox" id="soundToggle" checked> Звуки включены</label>
+  <div class="foot">2 из 3 — решение принято. Обжалованию не подлежит.</div>
+</main>
+<script>
+(() => {
+  const reels = [0,1,2].map(i => document.getElementById(`reel${i}`));
+  const button = document.getElementById('spinButton');
+  const verdict = document.getElementById('verdict');
+  const soundToggle = document.getElementById('soundToggle');
+  let audio = null;
+  let rollingTimers = [];
+
+  function getAudio() {
+    if (!audio) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (Ctx) audio = new Ctx();
+    }
+    if (audio && audio.state === 'suspended') audio.resume();
+    return audio;
+  }
+  function tone(freq, duration, type='sine', volume=.045, slide=0) {
+    if (!soundToggle.checked) return;
+    const ctx = getAudio();
+    if (!ctx) return;
+    const osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.type = type; osc.frequency.setValueAtTime(freq, ctx.currentTime);
+    if (slide) osc.frequency.exponentialRampToValueAtTime(Math.max(30,freq+slide),ctx.currentTime+duration);
+    gain.gain.setValueAtTime(volume,ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+duration);
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start(); osc.stop(ctx.currentTime+duration);
+  }
+  function tick() { tone(180 + Math.random()*100, .045, 'square', .018); }
+  function stopSound(isYes) {
+    tone(isYes ? 660 : 190, .22, 'sine', .07, isYes ? 260 : -90);
+    setTimeout(() => tone(isYes ? 880 : 130, .28, 'sine', .045), 90);
+  }
+  function showReel(el, value) {
+    el.classList.remove('spinning','yes','no','stopped');
+    el.classList.add(value ? 'yes' : 'no','stopped');
+    el.querySelector('.symbol').textContent = value ? 'ДА' : 'НЕТ';
+  }
+  function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
+
+  async function spin() {
+    if (button.disabled) return;
+    button.disabled = true;
+    button.textContent = 'КРУТИТСЯ…';
+    document.body.classList.remove('result-yes','result-no');
+    verdict.className = 'verdict';
+    verdict.innerHTML = '<strong>Судьба перемешивает варианты…</strong><span>Не отводи взгляд.</span>';
+
+    const results = Array.from({length:3}, () => Math.random() < .5);
+    reels.forEach(el => {
+      el.className = 'reel spinning';
+      el.querySelector('.symbol').textContent = 'ДА';
+    });
+
+    let ticks = 0;
+    const ticker = setInterval(() => {
+      reels.forEach(el => el.querySelector('.symbol').textContent = Math.random()<.5 ? 'ДА' : 'НЕТ');
+      tick(); ticks++;
+    }, 85);
+
+    await sleep(2500);
+    clearInterval(ticker);
+
+    for (let i=0;i<3;i++) {
+      showReel(reels[i],results[i]);
+      tone(380-i*45,.12,'triangle',.055,-100);
+      await sleep(1000);
+    }
+
+    await sleep(1000);
+    const yesCount = results.filter(Boolean).length;
+    const isYes = yesCount >= 2;
+    document.body.classList.add(isYes ? 'result-yes' : 'result-no');
+    verdict.className = `verdict ${isYes ? 'yes' : 'no'}`;
+    verdict.innerHTML = isYes
+      ? '<strong>ДА. ВСТАВАЙ И ДЕЛАЙ.</strong><span>Вселенная дала тебе зелёный свет.</span>'
+      : '<strong>НЕТ. МОЖЕШЬ НЕ ВСТАВАТЬ.</strong><span>Но мы оба знаем, что дела сами себя не сделают.</span>';
+    stopSound(isYes);
+    button.disabled = false;
+    button.textContent = 'Проверить свою удачу?';
+  }
+
+  button.addEventListener('click', spin);
+})();
+</script>
+</body>
+</html>
